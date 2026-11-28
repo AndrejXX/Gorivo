@@ -1,0 +1,1756 @@
+<!DOCTYPE html>
+<html lang="hr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#050911" />
+  <meta name="description" content="Izračun troška goriva — Automobilski digitalni HUD kalkulator potrošnje, podjele troškova i offline rada." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="HUD Gorivo" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>IZRAČUN TROŠKA GORIVA — HUD Cockpit</title>
+
+  <!-- Učitavanje HUD fontova (Orbitron, Rajdhani, JetBrains Mono) uz sigurne offline sistemske zamjene -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Orbitron:wght@600;700;800;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Konfiguracija Tailwind tema za Automotive HUD Night-Drive Edition
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            hud: ['Orbitron', 'Rajdhani', 'system-ui', '-apple-system', 'sans-serif'],
+            tech: ['Rajdhani', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+          colors: {
+            obsidian: '#050911',
+            cockpitPanel: '#09111E',
+            cockpitInput: '#070D18',
+            neonCyan: '#00F0FF',
+            skyCyan: '#38BDF8',
+            electricBlue: '#0077FF',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* ==========================================================================
+       AUTOMOTIVE DIGITAL COCKPIT HUD — CUSTOM STYLES & ANIMATIONS
+       ========================================================================== */
+    :root {
+      --bg-obsidian: #050911;
+      --panel-bg: rgba(9, 17, 30, 0.84);
+      --input-bg: rgba(6, 12, 22, 0.92);
+      --neon-cyan: #00F0FF;
+      --sky-cyan: #38BDF8;
+      --electric-blue: #0077FF;
+      --hud-border: rgba(0, 240, 255, 0.24);
+      --hud-border-bright: rgba(0, 240, 255, 0.72);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: var(--bg-obsidian);
+      color: #F1F5F9;
+      font-family: 'Rajdhani', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Tehnička HUD mreža i suptilni radijalni radarski sjaj u pozadini */
+    .hud-grid-bg {
+      background-color: #050911;
+      background-image:
+        radial-gradient(circle at 72% 38%, rgba(0, 240, 255, 0.11) 0%, rgba(0, 119, 255, 0.05) 36%, transparent 68%),
+        radial-gradient(circle at 20% 15%, rgba(0, 119, 255, 0.10) 0%, transparent 50%),
+        linear-gradient(to right, rgba(0, 240, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 240, 255, 0.035) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    }
+
+    /* Suptilne scanline linije zaslona kokpita */
+    .hud-scanlines {
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0, 240, 255, 0.018) 4px
+      );
+    }
+
+    /* Oznake ravnala (ruler ticks) uz lijevi i desni rub zaslona */
+    .hud-ruler-left {
+      background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 240, 255, 0.35) 0px,
+        rgba(0, 240, 255, 0.35) 1px,
+        transparent 1px,
+        transparent 14px
+      );
+    }
+
+    .hud-ruler-right {
+      background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(56, 189, 248, 0.28) 0px,
+        rgba(56, 189, 248, 0.28) 1px,
+        transparent 1px,
+        transparent 18px
+      );
+    }
+
+    /* HUD panel s kutnim zagradama (corner brackets) i staklenom dubinom */
+    .hud-panel {
+      position: relative;
+      background: linear-gradient(165deg, rgba(11, 21, 38, 0.88) 0%, rgba(6, 12, 22, 0.92) 100%);
+      border: 1px solid rgba(0, 240, 255, 0.18);
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.78),
+        inset 0 0 24px rgba(0, 240, 255, 0.03);
+      backdrop-filter: blur(14px);
+    }
+
+    /* Kutne HUD zagrade na glavnim panelima */
+    .hud-brackets {
+      position: relative;
+    }
+    .hud-brackets::before,
+    .hud-brackets::after {
+      content: '';
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      pointer-events: none;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .hud-brackets::before {
+      top: -1px;
+      left: -1px;
+      border-top: 2px solid var(--neon-cyan);
+      border-left: 2px solid var(--neon-cyan);
+      border-top-left-radius: 6px;
+    }
+    .hud-brackets::after {
+      bottom: -1px;
+      right: -1px;
+      border-bottom: 2px solid var(--neon-cyan);
+      border-right: 2px solid var(--neon-cyan);
+      border-bottom-right-radius: 6px;
+    }
+
+    /* HUD input okvir s urezanim/svjetlećim kutovima */
+    .hud-input-shell {
+      position: relative;
+      background: var(--input-bg);
+      border: 1px solid rgba(0, 240, 255, 0.22);
+      border-radius: 10px;
+      transition: all 0.2s ease;
+    }
+    .hud-input-shell:focus-within {
+      border-color: var(--neon-cyan);
+      box-shadow:
+        0 0 0 2px rgba(0, 240, 255, 0.16),
+        0 0 18px rgba(0, 240, 255, 0.22);
+    }
+    .hud-input-shell.is-error {
+      border-color: #F43F5E;
+      box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.2);
+    }
+
+    /* Primarni HUD gumb s neon obrubom i sjajem */
+    .hud-btn-primary {
+      position: relative;
+      background: linear-gradient(135deg, rgba(0, 119, 255, 0.35) 0%, rgba(0, 240, 255, 0.25) 100%);
+      border: 1.5px solid #00F0FF;
+      box-shadow:
+        0 0 22px rgba(0, 240, 255, 0.28),
+        inset 0 0 14px rgba(0, 240, 255, 0.22);
+      transition: all 0.2s ease;
+    }
+    .hud-btn-primary:hover {
+      background: linear-gradient(135deg, rgba(0, 119, 255, 0.55) 0%, rgba(0, 240, 255, 0.42) 100%);
+      box-shadow:
+        0 0 30px rgba(0, 240, 255, 0.48),
+        inset 0 0 18px rgba(0, 240, 255, 0.32);
+      transform: translateY(-1px);
+    }
+    .hud-btn-primary:active {
+      transform: scale(0.985);
+    }
+
+    /* Sekundarni HUD gumb */
+    .hud-btn-secondary {
+      background: rgba(8, 15, 28, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.26);
+      transition: all 0.2s ease;
+    }
+    .hud-btn-secondary:hover {
+      border-color: rgba(0, 240, 255, 0.65);
+      background: rgba(13, 25, 45, 0.95);
+      color: #FFFFFF;
+    }
+    .hud-btn-secondary:active {
+      transform: scale(0.985);
+    }
+
+    /* Neon tekstualni sjaj */
+    .text-neon-glow {
+      text-shadow: 0 0 18px rgba(0, 240, 255, 0.45);
+    }
+    .text-cyan-strong {
+      text-shadow: 0 0 22px rgba(0, 240, 255, 0.65), 0 0 4px rgba(255, 255, 255, 0.35);
+    }
+
+    /* Animacija bljeska telemetrije kod klika na IZRAČUNAJ */
+    @keyframes telemetryFlash {
+      0% {
+        box-shadow: 0 0 0 0 rgba(0, 240, 255, 0.75), inset 0 0 32px rgba(0, 240, 255, 0.45);
+        border-color: #00F0FF;
+      }
+      100% {
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.78), inset 0 0 24px rgba(0, 240, 255, 0.03);
+        border-color: rgba(0, 240, 255, 0.24);
+      }
+    }
+    .telemetry-flash-active {
+      animation: telemetryFlash 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Animacija svjetlosnih tragova brzine iza wireframe vozila */
+    @keyframes lightStreakFlow {
+      0% {
+        stroke-dashoffset: 240;
+        opacity: 0.45;
+      }
+      50% {
+        opacity: 1;
+      }
+      100% {
+        stroke-dashoffset: 0;
+        opacity: 0.45;
+      }
+    }
+    .speed-trail-line {
+      stroke-dasharray: 90 150;
+      animation: lightStreakFlow 2.6s linear infinite;
+    }
+    .speed-trail-line-fast {
+      stroke-dasharray: 110 130;
+      animation: lightStreakFlow 1.35s linear infinite;
+    }
+
+    /* Pulsiranje kotača i radara */
+    @keyframes hudPulseRing {
+      0%, 100% { opacity: 0.35; }
+      50% { opacity: 0.9; }
+    }
+    .hud-pulse-subtle {
+      animation: hudPulseRing 3s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="hud-grid-bg min-h-screen flex flex-col justify-between relative selection:bg-[#00F0FF]/30 selection:text-white">
+
+  <!-- Pozadinski scanline sloj i bočne HUD skale -->
+  <div aria-hidden="true" class="hud-scanlines pointer-events-none fixed inset-0 z-0"></div>
+  <div aria-hidden="true" class="hud-ruler-left pointer-events-none fixed left-0 top-16 bottom-16 w-2.5 opacity-60 hidden sm:block z-0"></div>
+  <div aria-hidden="true" class="hud-ruler-right pointer-events-none fixed right-0 top-16 bottom-16 w-2.5 opacity-60 hidden sm:block z-0"></div>
+
+  <!-- Plutajuća HUD obavijest (Toast) — zamjena za alert() -->
+  <div
+    id="hud-toast"
+    role="status"
+    aria-live="polite"
+    class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 -translate-y-3 transition-all duration-300"
+  >
+    <div class="flex items-center gap-2.5 px-4 py-2 rounded-lg bg-[#07101F]/95 border border-[#00F0FF]/60 shadow-[0_0_24px_rgba(0,240,255,0.3)] backdrop-blur-md">
+      <span class="w-2 h-2 rounded-full bg-[#00F0FF] animate-ping"></span>
+      <span id="hud-toast-text" class="font-mono text-xs tracking-wider uppercase text-[#E0F2FE]">
+        TELEMETRIJA SPREMLJENA
+      </span>
+    </div>
+  </div>
+
+  <!-- Modal za PWA / GitHub Pages / Android APK upute -->
+  <div
+    id="pwa-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="pwa-modal-title"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#02050B]/85 backdrop-blur-md"
+  >
+    <div class="hud-panel hud-brackets w-full max-w-lg rounded-2xl p-5 sm:p-6 border border-[#00F0FF]/40 shadow-[0_0_50px_rgba(0,240,255,0.2)]">
+      <div class="flex items-center justify-between border-b border-[#00F0FF]/20 pb-3 mb-4">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#00F0FF] shadow-[0_0_10px_#00F0FF]"></span>
+          <h2 id="pwa-modal-title" class="font-hud text-sm sm:text-base font-bold tracking-wider text-white uppercase">
+            GITHUB PAGES &amp; ANDROID APK UPUTE
+          </h2>
+        </div>
+        <button
+          id="btn-close-modal"
+          type="button"
+          aria-label="Zatvori prozor"
+          class="p-2 rounded-lg text-[#94A3B8] hover:text-[#00F0FF] hover:bg-[#00F0FF]/10 transition-colors cursor-pointer"
+        >
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="space-y-3.5 text-sm sm:text-base text-[#CBD5E1] leading-relaxed">
+        <div class="rounded-xl bg-[#060C16] border border-[#00F0FF]/20 p-3.5">
+          <p class="font-hud text-xs uppercase tracking-wider text-[#00F0FF] mb-1">
+            1. Online Web &amp; Offline PWA (GitHub Pages)
+          </p>
+          <p class="text-xs sm:text-sm text-[#94A3B8]">
+            Spremi ovu datoteku kao <code class="font-mono text-[#38BDF8]">index.html</code> u svoj GitHub repozitorij (npr. <code class="font-mono text-[#38BDF8]">ivica3-8.github.io</code>) i uključi <strong class="text-white">Settings → Pages</strong>. Nakon prvog otvaranja aplikacija radi potpuno bez interneta.
+          </p>
+        </div>
+
+        <div class="rounded-xl bg-[#060C16] border border-[#00F0FF]/20 p-3.5">
+          <p class="font-hud text-xs uppercase tracking-wider text-[#00F0FF] mb-1">
+            2. Instalacija na mobitel ili izrada Android APK-a
+          </p>
+          <p class="text-xs sm:text-sm text-[#94A3B8]">
+            U Chromeu na Androidu odaberi <strong class="text-white">„Dodaj na početni zaslon“</strong> za trenutnu PWA aplikaciju, ili zalijepi svoj GitHub URL na <strong class="text-white">PWABuilder.com</strong> kako bi preuzeo gotov potpisani <strong class="text-[#00F0FF]">Android APK</strong> paket.
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-5 flex justify-end">
+        <button
+          id="btn-confirm-modal"
+          type="button"
+          class="hud-btn-primary px-5 py-2.5 rounded-xl font-hud text-xs font-bold uppercase tracking-wider text-white cursor-pointer"
+        >
+          RAZUMIJEM // POVRATAK U KOKPIT
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Glavni kontejner aplikacije -->
+  <div class="relative z-10 w-full max-w-6xl mx-auto px-3.5 sm:px-6 py-4 sm:py-6 flex-1 flex flex-col gap-5">
+
+    <!-- ========================================================================
+         TOP HUD STATUS BAR & HEADER
+         ======================================================================== -->
+    <header class="space-y-3">
+      <!-- Gornja telemetrijska statusna traka -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[#070E1B]/90 border border-[#00F0FF]/20 backdrop-blur-md">
+        <div class="flex items-center gap-2.5">
+          <span id="status-dot" class="w-2.5 h-2.5 rounded-full bg-[#00F0FF] shadow-[0_0_10px_#00F0FF] animate-pulse"></span>
+          <span id="status-bar-label" class="font-mono text-[11px] sm:text-xs font-semibold tracking-widest text-[#38BDF8] uppercase">
+            HUD TELEMETRY // OFFLINE READY
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+          <span class="hidden md:inline-block font-mono text-[11px] text-[#64748B]">
+            SYS.VER 5.0 // NIGHT-DRIVE EDITION
+          </span>
+          <button
+            id="btn-open-modal"
+            type="button"
+            class="px-3 py-1.5 rounded-lg bg-[#00F0FF]/10 hover:bg-[#00F0FF]/20 border border-[#00F0FF]/40 text-[#00F0FF] font-hud text-[11px] font-bold tracking-wider uppercase transition-all cursor-pointer"
+          >
+            PWA / APK UPUTE
+          </button>
+        </div>
+      </div>
+
+      <!-- Glavni naslov i podnaslov -->
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 px-1">
+        <div>
+          <div class="inline-flex items-center gap-2 mb-1">
+            <span class="h-px w-6 bg-[#00F0FF]"></span>
+            <span class="font-mono text-[10px] sm:text-xs uppercase tracking-[0.22em] text-[#00F0FF]">
+              DIGITAL COCKPIT FUEL COMPUTER
+            </span>
+          </div>
+          <h1 class="font-hud text-2xl sm:text-3xl lg:text-4xl font-black tracking-wider text-white uppercase leading-tight">
+            IZRAČUN <span class="text-[#00F0FF] text-neon-glow">TROŠKA GORIVA</span>
+          </h1>
+          <p class="text-sm sm:text-base text-[#94A3B8] font-medium tracking-wide mt-0.5">
+            Jednostavan kalkulator za svaku vožnju
+          </p>
+        </div>
+
+        <!-- Brzi indikator aktivnog režima vožnje -->
+        <div class="self-start sm:self-end flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#09111E]/90 border border-[#38BDF8]/20">
+          <span class="font-mono text-[11px] text-[#64748B] uppercase">STATUS:</span>
+          <span id="telemetry-mode-badge" class="font-mono text-xs font-bold text-[#38BDF8] uppercase">
+            STANDBY // ČEKANJE UNOSA
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ========================================================================
+         2-STUPČANI KOKPIT RASPORED (LIJEVO: KONTROLE | DESNO: MJERAČI & WIREFRAME)
+         ======================================================================== -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+
+      <!-- ======================================================================
+           LIJEVI PANEL — HUD UNOSI I KONTROLE (5 stupaca na desktopu)
+           ====================================================================== -->
+      <section aria-label="Parametri vožnje" class="lg:col-span-5 hud-panel hud-brackets rounded-2xl p-4 sm:p-6 flex flex-col justify-between">
+        <form id="hud-fuel-form" novalidate class="space-y-4">
+
+          <!-- 1. KILOMETRI -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="input-km" class="font-hud text-xs sm:text-sm font-bold tracking-wider text-[#E2E8F0] uppercase">
+                KILOMETRI
+              </label>
+              <span class="font-mono text-[10px] text-[#64748B] uppercase">UDALJENOST RUTE</span>
+            </div>
+
+            <div id="shell-km" class="hud-input-shell flex items-center">
+              <span class="pl-3 font-mono text-xs text-[#00F0FF]/60 select-none">[</span>
+              <input
+                id="input-km"
+                name="kilometri"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                autocorrect="off"
+                spellcheck="false"
+                enterkeyhint="done"
+                placeholder="npr. 150"
+                class="w-full h-12 px-2.5 bg-transparent font-mono text-base sm:text-lg font-bold text-white placeholder-[#475569] tabular-nums focus:outline-none"
+              />
+              <span class="pr-3.5 font-mono text-xs font-bold text-[#00F0FF] uppercase tracking-wider select-none">
+                km ]
+              </span>
+            </div>
+
+            <!-- Brzi prečaci kilometraže -->
+            <div class="grid grid-cols-4 gap-1.5 mt-2" role="group" aria-label="Brzi odabir kilometara">
+              <button type="button" data-km="50" class="km-preset-btn py-1.5 px-2 rounded-lg bg-[#060C16] border border-[#1E293B] hover:border-[#00F0FF]/60 font-mono text-xs font-semibold text-[#94A3B8] hover:text-[#00F0FF] transition-all cursor-pointer">
+                50 km
+              </button>
+              <button type="button" data-km="100" class="km-preset-btn py-1.5 px-2 rounded-lg bg-[#060C16] border border-[#1E293B] hover:border-[#00F0FF]/60 font-mono text-xs font-semibold text-[#94A3B8] hover:text-[#00F0FF] transition-all cursor-pointer">
+                100 km
+              </button>
+              <button type="button" data-km="250" class="km-preset-btn py-1.5 px-2 rounded-lg bg-[#060C16] border border-[#1E293B] hover:border-[#00F0FF]/60 font-mono text-xs font-semibold text-[#94A3B8] hover:text-[#00F0FF] transition-all cursor-pointer">
+                250 km
+              </button>
+              <button type="button" data-km="410" class="km-preset-btn py-1.5 px-2 rounded-lg bg-[#060C16] border border-[#1E293B] hover:border-[#00F0FF]/60 font-mono text-xs font-semibold text-[#94A3B8] hover:text-[#00F0FF] transition-all cursor-pointer">
+                410 km
+              </button>
+            </div>
+
+            <!-- Prekidač za povratno putovanje (×2) -->
+            <div class="mt-2.5 flex items-center justify-between px-3 py-2 rounded-xl bg-[#060C16]/90 border border-[#00F0FF]/15">
+              <div class="flex items-center gap-2">
+                <span class="text-xs sm:text-sm font-semibold tracking-wide text-[#CBD5E1] uppercase">
+                  POVRATNO PUTOVANJE (×2)
+                </span>
+                <span id="roundtrip-tag" class="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-[#1E293B] text-[#64748B]">
+                  OFF
+                </span>
+              </div>
+
+              <button
+                id="toggle-roundtrip"
+                type="button"
+                role="switch"
+                aria-checked="false"
+                aria-label="Povratno putovanje puta dva"
+                class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border border-[#00F0FF]/30 bg-[#0F172A] transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[#00F0FF]/50"
+              >
+                <span
+                  id="toggle-roundtrip-knob"
+                  class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-[#64748B] shadow transition duration-200 translate-x-0"
+                ></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. POTROŠNJA (L/100 km) -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="input-consumption" class="font-hud text-xs sm:text-sm font-bold tracking-wider text-[#E2E8F0] uppercase">
+                POTROŠNJA (L/100 km)
+              </label>
+              <span class="font-mono text-[10px] text-[#64748B] uppercase">PROSJEK VOZILA</span>
+            </div>
+
+            <div id="shell-consumption" class="hud-input-shell flex items-center">
+              <span class="pl-3 font-mono text-xs text-[#00F0FF]/60 select-none">[</span>
+              <input
+                id="input-consumption"
+                name="potrosnja"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                autocorrect="off"
+                spellcheck="false"
+                enterkeyhint="done"
+                placeholder="npr. 8,5"
+                class="w-full h-12 px-2.5 bg-transparent font-mono text-base sm:text-lg font-bold text-white placeholder-[#475569] tabular-nums focus:outline-none"
+              />
+              <span class="pr-3.5 font-mono text-xs font-bold text-[#00F0FF] uppercase tracking-wider select-none">
+                L ]
+              </span>
+            </div>
+
+            <!-- Brzi režimi vožnje -->
+            <div class="grid grid-cols-3 gap-1.5 mt-2" role="group" aria-label="Brzi odabir načina vožnje">
+              <button type="button" data-cons="8,0" class="cons-preset-btn py-1.5 px-2 rounded-lg bg-[#060C16] border border-[#1E293B] hover:border-[#00F0FF]/60 font-mono text-[11px] font-semibold text-[#94A3B8] hover:text-[#00F0FF] transition-all cursor-pointer">
+                Grad 8,0
+              </button>
+              <button type="button" data-cons="6,5" class="cons-preset-btn py-1.5 px-2 rounded-lg bg-[#060C16] border border-[#1E293B] hover:border-[#00F0FF]/60 font-mono text-[11px] font-semibold text-[#94A3B8] hover:text-[#00F0FF] transition-all cursor-pointer">
+                Mješovito 6,5
+              </button>
+              <button type="button" data-cons="7,5" class="cons-preset-btn py-1.5 px-2 rounded-lg bg-[#060C16] border border-[#1E293B] hover:border-[#00F0FF]/60 font-mono text-[11px] font-semibold text-[#94A3B8] hover:text-[#00F0FF] transition-all cursor-pointer">
+                Autocesta 7,5
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. CIJENA GORIVA (EUR/L) -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="input-price" class="font-hud text-xs sm:text-sm font-bold tracking-wider text-[#E2E8F0] uppercase">
+                CIJENA GORIVA (EUR/L)
+              </label>
+              <span class="font-mono text-[10px] text-[#64748B] uppercase">TARIFA / LITRA</span>
+            </div>
+
+            <div id="shell-price" class="hud-input-shell flex items-center">
+              <span class="pl-3 font-mono text-xs text-[#00F0FF]/60 select-none">[</span>
+              <input
+                id="input-price"
+                name="cijena"
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                autocorrect="off"
+                spellcheck="false"
+                enterkeyhint="done"
+                placeholder="npr. 1,85"
+                class="w-full h-12 px-2.5 bg-transparent font-mono text-base sm:text-lg font-bold text-white placeholder-[#475569] tabular-nums focus:outline-none"
+              />
+              <span class="pr-3.5 font-mono text-xs font-bold text-[#00F0FF] uppercase tracking-wider select-none">
+                € ]
+              </span>
+            </div>
+
+            <!-- Brzi odabir vrste goriva -->
+            <div class="grid grid-cols-3 gap-1.5 mt-2" role="group" aria-label="Brzi odabir vrste goriva">
+              <button type="button" data-price="1,46" class="fuel-preset-btn py-1.5 px-1.5 rounded-lg bg-[#060C16] border border-[#1E293B] hover:border-[#00F0FF]/60 font-mono text-[11px] font-semibold text-[#94A3B8] hover:text-[#00F0FF] transition-all cursor-pointer">
+                BMB 95: 1,46 €
+              </button>
+              <button type="button" data-price="1,39" class="fuel-preset-btn py-1.5 px-1.5 rounded-lg bg-[#060C16] border border-[#1E293B] hover:border-[#00F0FF]/60 font-mono text-[11px] font-semibold text-[#94A3B8] hover:text-[#00F0FF] transition-all cursor-pointer">
+                Dizel: 1,39 €
+              </button>
+              <button type="button" data-price="0,88" class="fuel-preset-btn py-1.5 px-1.5 rounded-lg bg-[#060C16] border border-[#1E293B] hover:border-[#00F0FF]/60 font-mono text-[11px] font-semibold text-[#94A3B8] hover:text-[#00F0FF] transition-all cursor-pointer">
+                LPG: 0,88 €
+              </button>
+            </div>
+          </div>
+
+          <!-- 4. PODJELA TROŠKA (PUTNICI 1–5) -->
+          <div class="pt-0.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="font-hud text-xs font-bold tracking-wider text-[#E2E8F0] uppercase">
+                PODJELA TROŠKA (PUTNICI)
+              </span>
+              <span id="passenger-count-label" class="font-mono text-xs font-bold text-[#00F0FF]">
+                1 OSOBA
+              </span>
+            </div>
+
+            <div role="group" aria-label="Odabir broja putnika" class="grid grid-cols-5 gap-1.5 bg-[#060C16] p-1.5 rounded-xl border border-[#00F0FF]/20">
+              <button type="button" data-pax="1" class="pax-btn h-9 rounded-lg font-mono text-xs font-extrabold bg-[#00F0FF]/20 border border-[#00F0FF] text-[#00F0FF] shadow-[0_0_12px_rgba(0,240,255,0.25)] transition-all cursor-pointer">
+                1
+              </button>
+              <button type="button" data-pax="2" class="pax-btn h-9 rounded-lg font-mono text-xs font-bold border border-transparent text-[#94A3B8] hover:text-white transition-all cursor-pointer">
+                2
+              </button>
+              <button type="button" data-pax="3" class="pax-btn h-9 rounded-lg font-mono text-xs font-bold border border-transparent text-[#94A3B8] hover:text-white transition-all cursor-pointer">
+                3
+              </button>
+              <button type="button" data-pax="4" class="pax-btn h-9 rounded-lg font-mono text-xs font-bold border border-transparent text-[#94A3B8] hover:text-white transition-all cursor-pointer">
+                4
+              </button>
+              <button type="button" data-pax="5" class="pax-btn h-9 rounded-lg font-mono text-xs font-bold border border-transparent text-[#94A3B8] hover:text-white transition-all cursor-pointer">
+                5
+              </button>
+            </div>
+          </div>
+
+          <!-- Poruka validacije (prikazuje se samo kod pogrešnog/praznog klika na IZRAČUNAJ) -->
+          <div
+            id="hud-error-box"
+            role="alert"
+            aria-live="polite"
+            class="hidden rounded-xl bg-rose-500/15 border border-rose-500/50 px-3.5 py-2.5 font-mono text-xs text-rose-300"
+          >
+            <span id="hud-error-text"></span>
+          </div>
+
+          <!-- Akcijski HUD gumbi -->
+          <div class="pt-1 space-y-2.5">
+            <button
+              id="btn-calculate"
+              type="submit"
+              class="hud-btn-primary w-full h-12 rounded-xl font-hud text-sm font-extrabold tracking-[0.16em] text-white uppercase cursor-pointer flex items-center justify-center gap-2.5"
+            >
+              <svg class="w-4 h-4 text-[#00F0FF]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                <polygon points="5 3 19 12 5 21 5 3" fill="currentColor" fill-opacity="0.25" />
+              </svg>
+              <span>IZRAČUNAJ</span>
+            </button>
+
+            <button
+              id="btn-reset"
+              type="button"
+              class="hud-btn-secondary w-full h-11 rounded-xl font-hud text-xs font-bold tracking-[0.14em] text-[#94A3B8] uppercase cursor-pointer"
+            >
+              NOVI IZRAČUN
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ======================================================================
+           DESNI PANEL — DIGITALNI HUD MJERAČ, WIREFRAME VOZILO I TELEMETRIJA (7 stupaca)
+           ====================================================================== -->
+      <section
+        id="telemetry-panel"
+        aria-label="HUD telemetrija uživo"
+        class="lg:col-span-7 hud-panel hud-brackets rounded-2xl p-4 sm:p-6 flex flex-col justify-between gap-5"
+      >
+        <!-- Gornji red: Kružni digitalni HUD mjerač + E–F spremnik + Wireframe sportski coupe -->
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+
+          <!-- Lijevi dio vizualnog kokpita: Digitalni 270° mjerač potrošnje + E-F skala goriva -->
+          <div class="md:col-span-6 flex items-center justify-center gap-2 sm:gap-3 py-1">
+            <!-- Glavni 270° kružni HUD mjerač potrošnje -->
+            <div class="relative w-44 h-44 sm:w-48 sm:h-48 shrink-0 flex items-center justify-center">
+              <svg viewBox="0 0 220 220" class="w-full h-full overflow-visible" aria-hidden="true">
+                <defs>
+                  <linearGradient id="hudCyanArcGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#0077FF" />
+                    <stop offset="55%" stop-color="#00F0FF" />
+                    <stop offset="100%" stop-color="#7DD3FC" />
+                  </linearGradient>
+                  <filter id="neonArcGlow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="3.5" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
+
+                <!-- Vanjski dekorativni radarski prsten -->
+                <circle cx="110" cy="110" r="98" fill="none" stroke="rgba(0, 240, 255, 0.14)" stroke-width="1" stroke-dasharray="4 6" />
+                <circle cx="110" cy="110" r="64" fill="rgba(5, 11, 22, 0.85)" stroke="rgba(56, 189, 248, 0.25)" stroke-width="1" />
+
+                <!-- Oznake skale oko 270° luka (generirane JS-om za savršenu geometriju) -->
+                <g id="gauge-ticks-group"></g>
+
+                <!-- Pozadinski 270° luk (od 135° do 405°, opseg r=82 -> 2*pi*82 = 515.22, 270° = 386.42) -->
+                <circle
+                  cx="110"
+                  cy="110"
+                  r="82"
+                  fill="none"
+                  stroke="rgba(30, 41, 59, 0.85)"
+                  stroke-width="12"
+                  stroke-linecap="round"
+                  stroke-dasharray="386.42 515.22"
+                  transform="rotate(135 110 110)"
+                />
+
+                <!-- Aktivni neon cijan 270° luk potrošnje -->
+                <circle
+                  id="gauge-consumption-arc"
+                  cx="110"
+                  cy="110"
+                  r="82"
+                  fill="none"
+                  stroke="url(#hudCyanArcGrad)"
+                  stroke-width="12"
+                  stroke-linecap="round"
+                  stroke-dasharray="386.42 515.22"
+                  stroke-dashoffset="386.42"
+                  filter="url(#neonArcGlow)"
+                  transform="rotate(135 110 110)"
+                  style="transition: stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1);"
+                />
+              </svg>
+
+              <!-- Središnji digitalni ispis unutar kružnog mjerača -->
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                <span class="font-mono text-[9px] tracking-[0.2em] text-[#64748B] uppercase">
+                  POTROŠNJA
+                </span>
+                <div class="mt-0.5 flex items-baseline justify-center font-mono text-2xl sm:text-[26px] font-extrabold text-white tabular-nums">
+                  <span class="text-[#00F0FF]/50 text-base mr-0.5">[</span>
+                  <span id="gauge-center-value">--</span>
+                  <span class="text-[#00F0FF]/50 text-base ml-0.5">]</span>
+                </div>
+                <span class="font-mono text-[10px] font-semibold text-[#00F0FF] tracking-wider">
+                  L / 100 km
+                </span>
+              </div>
+            </div>
+
+            <!-- Zakrivljeni indikator volumena goriva (F — Ikona crpke — E) -->
+            <div class="flex flex-col items-center justify-between h-40 py-1 select-none" aria-hidden="true">
+              <span class="font-hud text-xs font-bold text-[#00F0FF]">F</span>
+
+              <div class="relative w-11 h-28 flex items-center justify-center">
+                <svg viewBox="0 0 48 120" class="w-full h-full overflow-visible">
+                  <!-- Pozadinski luk spremnika -->
+                  <path
+                    d="M 10 10 Q 38 60 10 110"
+                    fill="none"
+                    stroke="rgba(30, 41, 59, 0.9)"
+                    stroke-width="7"
+                    stroke-linecap="round"
+                  />
+                  <!-- Aktivni neon cijan luk volumena goriva -->
+                  <path
+                    id="gauge-fuel-volume-arc"
+                    d="M 10 10 Q 38 60 10 110"
+                    fill="none"
+                    stroke="#00F0FF"
+                    stroke-width="7"
+                    stroke-linecap="round"
+                    stroke-dasharray="106"
+                    stroke-dashoffset="106"
+                    style="transition: stroke-dashoffset 0.4s cubic-bezier(0.22, 1, 0.36, 1);"
+                  />
+                </svg>
+
+                <!-- Ikona benzinske crpke uz F-E luk -->
+                <div class="absolute left-0 top-1/2 -translate-y-1/2 text-[#00F0FF] drop-shadow-[0_0_8px_rgba(0,240,255,0.6)]">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M3 22V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v17" />
+                    <path d="M2 22h13" />
+                    <path d="M6 7h5v4H6z" />
+                    <path d="M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8.5L18.5 6" />
+                  </svg>
+                </div>
+              </div>
+
+              <span class="font-hud text-xs font-bold text-[#64748B]">E</span>
+            </div>
+          </div>
+
+          <!-- Desni dio vizualnog kokpita: Futuristički Wireframe Sports Coupe + Neon Speed Trails -->
+          <div class="md:col-span-6 relative rounded-xl bg-[#040810]/90 border border-[#00F0FF]/20 p-3 overflow-hidden min-h-[175px] flex flex-col justify-between">
+            <div class="flex items-center justify-between z-10">
+              <span class="font-mono text-[10px] tracking-widest text-[#38BDF8] uppercase">
+                NIGHT-DRIVE VECTOR // 3D HUD
+              </span>
+              <span id="car-speed-indicator" class="font-mono text-[10px] text-[#00F0FF] uppercase">
+                IDLE
+              </span>
+            </div>
+
+            <!-- SVG Wireframe Sportski Coupe i svjetlosni tragovi ceste -->
+            <svg viewBox="0 0 360 155" class="w-full h-36 sm:h-40 mt-1 overflow-visible" aria-label="Futuristički wireframe prikaz sportskog automobila sa svjetlosnim tragovima">
+              <defs>
+                <linearGradient id="roadNeonTrail" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#0077FF" stop-opacity="0" />
+                  <stop offset="45%" stop-color="#00F0FF" stop-opacity="0.85" />
+                  <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.95" />
+                </linearGradient>
+                <linearGradient id="carBodyWire" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#7DD3FC" />
+                  <stop offset="50%" stop-color="#00F0FF" />
+                  <stop offset="100%" stop-color="#0077FF" />
+                </linearGradient>
+                <filter id="carGlow" x="-15%" y="-15%" width="130%" height="130%">
+                  <feGaussianBlur stdDeviation="2.2" result="glow" />
+                  <feMerge>
+                    <feMergeNode in="glow" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+
+              <!-- Perspektivna mreža ceste u pozadini -->
+              <g stroke="rgba(0, 240, 255, 0.16)" stroke-width="1">
+                <line x1="10" y1="138" x2="165" y2="78" />
+                <line x1="75" y1="146" x2="195" y2="80" />
+                <line x1="160" y1="150" x2="230" y2="82" />
+                <line x1="255" y1="150" x2="275" y2="82" />
+                <line x1="345" y1="145" x2="315" y2="82" />
+                <line x1="25" y1="126" x2="345" y2="126" stroke-dasharray="6 6" />
+                <line x1="65" y1="108" x2="335" y2="108" stroke-dasharray="4 6" />
+              </g>
+
+              <!-- Animirani svjetlosni tragovi brzine (Light Trails) -->
+              <g fill="none" stroke="url(#roadNeonTrail)" stroke-linecap="round">
+                <path id="trail-1" d="M 8 134 C 95 124, 175 112, 265 98" stroke-width="3" class="speed-trail-line" />
+                <path id="trail-2" d="M 22 143 C 115 132, 195 119, 295 104" stroke-width="2.2" class="speed-trail-line" />
+                <path id="trail-3" d="M 0 118 C 75 111, 135 102, 195 92" stroke-width="1.6" class="speed-trail-line" />
+                <path id="trail-4" d="M 65 149 C 165 138, 245 125, 345 110" stroke-width="2.5" class="speed-trail-line" />
+              </g>
+
+              <!-- Futuristički Wireframe Sports Coupe (3/4 stražnji-bočni pogled) -->
+              <g filter="url(#carGlow)" stroke="url(#carBodyWire)" fill="none" stroke-linejoin="round" stroke-linecap="round">
+                <!-- Glavna aerodinamična silueta krova i poklopca -->
+                <path
+                  d="M 86 96 L 94 74 L 128 66 L 176 42 L 244 41 L 288 62 L 326 69 L 334 86 L 326 98 L 296 99"
+                  stroke-width="1.8"
+                  fill="rgba(0, 240, 255, 0.05)"
+                />
+                <!-- Donja linija praga i difuzora -->
+                <path d="M 134 101 L 244 100" stroke-width="1.8" />
+                <path d="M 84 96 L 104 101" stroke-width="1.5" />
+
+                <!-- Unutarnja wireframe rebra (krov, stakla, bokovi) -->
+                <path d="M 136 66 L 182 47 L 238 46 L 274 63 Z" stroke-width="1.2" stroke="rgba(125, 211, 252, 0.85)" />
+                <path d="M 198 46 L 194 65" stroke-width="1.1" />
+                <path d="M 128 66 L 288 63" stroke-width="1.3" />
+                <path d="M 102 80 L 298 76 L 331 76" stroke-width="1.1" stroke-dasharray="3 2" />
+                <!-- Stražnje LED svjetlo i spojler -->
+                <path d="M 89 72 L 122 68" stroke="#00F0FF" stroke-width="2.6" />
+                <path d="M 92 78 L 116 76" stroke="#38BDF8" stroke-width="1.6" />
+                <!-- Bočni usisnik zraka -->
+                <path d="M 162 72 L 154 92 L 198 91 L 192 72 Z" stroke-width="1.1" />
+
+                <!-- Stražnji kotač (wireframe naplatak) -->
+                <circle cx="119" cy="98" r="17" stroke-width="1.8" fill="rgba(5, 9, 17, 0.85)" />
+                <circle cx="119" cy="98" r="11" stroke-width="1.1" stroke-dasharray="4 3" />
+                <circle cx="119" cy="98" r="4" stroke-width="1.4" />
+
+                <!-- Prednji kotač (wireframe naplatak) -->
+                <circle cx="274" cy="96" r="16" stroke-width="1.8" fill="rgba(5, 9, 17, 0.85)" />
+                <circle cx="274" cy="96" r="10" stroke-width="1.1" stroke-dasharray="4 3" />
+                <circle cx="274" cy="96" r="3.5" stroke-width="1.4" />
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Donji red: Visokokontrastni telemetrijski okviri rezultata -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+
+          <!-- Kartica 1: POTROŠENO GORIVA -->
+          <div class="rounded-xl bg-[#060C16]/95 border border-[#00F0FF]/28 p-4 relative overflow-hidden">
+            <div aria-hidden="true" class="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-[#00F0FF] to-transparent"></div>
+
+            <div class="flex items-center justify-between">
+              <span class="font-hud text-xs font-bold tracking-wider text-[#94A3B8] uppercase">
+                POTROŠENO GORIVA
+              </span>
+              <span class="font-mono text-[10px] text-[#00F0FF]/80 uppercase">VOLUMEN</span>
+            </div>
+
+            <div class="mt-2 flex items-baseline gap-2">
+              <span
+                id="readout-fuel-total"
+                class="font-mono text-3xl sm:text-4xl font-extrabold text-[#00F0FF] text-neon-glow tabular-nums tracking-tight"
+              >
+                — L
+              </span>
+            </div>
+
+            <div class="mt-3 pt-2.5 border-t border-[#1E293B] flex items-center justify-between text-xs">
+              <span class="font-mono text-[#64748B] uppercase">POTROŠNJA PO KM:</span>
+              <span id="readout-fuel-per-km" class="font-mono font-bold text-[#CBD5E1] tabular-nums">
+                [ — L/km ]
+              </span>
+            </div>
+          </div>
+
+          <!-- Kartica 2: UKUPNI TROŠAK -->
+          <div class="rounded-xl bg-[#060C16]/95 border border-[#00F0FF]/38 p-4 relative overflow-hidden shadow-[0_0_25px_rgba(0,240,255,0.08)]">
+            <div aria-hidden="true" class="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-[#38BDF8] to-transparent"></div>
+
+            <div class="flex items-center justify-between">
+              <span class="font-hud text-xs font-bold tracking-wider text-[#94A3B8] uppercase">
+                UKUPNI TROŠAK
+              </span>
+              <span id="readout-distance-tag" class="font-mono text-[10px] text-[#38BDF8] uppercase">
+                RUTA: — km
+              </span>
+            </div>
+
+            <div class="mt-2 flex items-baseline gap-2">
+              <span
+                id="readout-cost-total"
+                class="font-mono text-3xl sm:text-4xl font-extrabold text-white text-cyan-strong tabular-nums tracking-tight"
+              >
+                — EUR
+              </span>
+            </div>
+
+            <!-- Sekundarne metrike: TROŠAK PO KM i PO PUTNIKU -->
+            <div class="mt-3 pt-2.5 border-t border-[#1E293B] grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <span class="block font-mono text-[10px] text-[#64748B] uppercase">TROŠAK PO KM</span>
+                <span id="readout-cost-per-km" class="font-mono font-bold text-[#38BDF8] tabular-nums">
+                  — EUR/km
+                </span>
+              </div>
+              <div class="text-right">
+                <span id="readout-pax-label" class="block font-mono text-[10px] text-[#64748B] uppercase">PO PUTNIKU (1)</span>
+                <span id="readout-cost-per-pax" class="font-mono font-bold text-[#00F0FF] tabular-nums">
+                  — EUR/osoba
+                </span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+    </main>
+
+    <!-- ========================================================================
+         DONJA SEKCIJA — POVIJEST IZRAČUNA (LOCALSTORAGE) I PODNOŽJE
+         ======================================================================== -->
+    <section
+      id="history-panel"
+      aria-label="Povijest izračuna"
+      class="hud-panel rounded-2xl p-4 sm:p-5 border border-[#00F0FF]/18"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2.5">
+          <span class="w-2 h-2 rounded-full bg-[#00F0FF]"></span>
+          <h2 class="font-hud text-xs sm:text-sm font-bold tracking-wider text-white uppercase">
+            POVIJEST IZRAČUNA
+          </h2>
+          <span class="font-mono text-[11px] text-[#64748B]">(ZADNJIH 5 VOŽNJI // LOKALNA MEMORIJA)</span>
+        </div>
+
+        <button
+          id="btn-clear-history"
+          type="button"
+          class="hidden px-3 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 font-mono text-[11px] font-semibold text-rose-300 uppercase transition-colors cursor-pointer"
+        >
+          Obriši povijest
+        </button>
+      </div>
+
+      <!-- Prazno stanje povijesti -->
+      <div id="history-empty-state" class="rounded-xl bg-[#060C16]/70 border border-dashed border-[#1E293B] px-4 py-3 text-center font-mono text-xs text-[#64748B]">
+        Nema spremljenih vožnji. Unesite parametre i pritisnite <span class="text-[#00F0FF]">IZRAČUNAJ</span> za pohranu u telemetriju.
+      </div>
+
+      <!-- Lista spremljenih izračuna -->
+      <div id="history-grid" class="hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5"></div>
+    </section>
+
+    <!-- Podnožje s napomenom o decimalnom zarezu/točki i offline radu -->
+    <footer class="text-center px-2 pb-2">
+      <p class="text-xs sm:text-sm text-[#64748B] leading-relaxed">
+        Unos prihvaća decimalni zarez ili točku. Nakon prvog učitavanja aplikacija radi i bez interneta (spremno za GitHub Pages i Android APK).
+      </p>
+    </footer>
+
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * IZRAČUN TROŠKA GORIVA — AUTOMOTIVE DIGITAL COCKPIT HUD ENGINE
+     * ============================================================================
+     * Sadrži:
+     * 1. Generiranje vektorskih oznaka kružnog HUD mjerača (E–F i 0–15 L/100km)
+     * 2. Parsiranje hrvatskog decimalnog zareza (,) i točke (.)
+     * 3. Izračun uživo, animaciju lukova i telemetrijskih brojki
+     * 4. Pohranu zadnjih 5 izračuna u localStorage s brzim učitavanjem
+     * 5. Offline PWA podršku (Inline SVG ikona, Web Manifest Blob, Service Worker)
+     */
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'hud_fuel_cockpit_history_v1';
+      const MAX_HISTORY = 5;
+
+      // Geometrijske konstante SVG lukova
+      const CONSUMPTION_ARC_LENGTH = 386.42; // 270 stupnjeva za r=82
+      const MAX_GAUGE_CONSUMPTION = 15.0;    // Maksimalna skala mjerača (15 L/100km)
+      const FUEL_TANK_ARC_LENGTH = 106.0;    // Duljina F–E zakrivljenog luka
+      const MAX_TANK_VOLUME = 60.0;          // Referentni spremnik od 60 L za E–F indikator
+
+      // Stanje kokpita
+      const state = {
+        isRoundTrip: false,
+        passengers: 1,
+        animFrame: null,
+        curFuelTotal: 0,
+        curCostTotal: 0,
+        curFuelPerKm: 0,
+        curCostPerKm: 0,
+        curCostPerPax: 0,
+        hasValidResult: false
+      };
+
+      // DOM reference
+      const form = document.getElementById('hud-fuel-form');
+      const kmInput = document.getElementById('input-km');
+      const consInput = document.getElementById('input-consumption');
+      const priceInput = document.getElementById('input-price');
+
+      const shellKm = document.getElementById('shell-km');
+      const shellCons = document.getElementById('shell-consumption');
+      const shellPrice = document.getElementById('shell-price');
+
+      const kmPresetBtns = document.querySelectorAll('.km-preset-btn');
+      const consPresetBtns = document.querySelectorAll('.cons-preset-btn');
+      const fuelPresetBtns = document.querySelectorAll('.fuel-preset-btn');
+      const paxBtns = document.querySelectorAll('.pax-btn');
+
+      const toggleRoundtripBtn = document.getElementById('toggle-roundtrip');
+      const toggleRoundtripKnob = document.getElementById('toggle-roundtrip-knob');
+      const roundtripTag = document.getElementById('roundtrip-tag');
+      const passengerCountLabel = document.getElementById('passenger-count-label');
+
+      const errorBox = document.getElementById('hud-error-box');
+      const errorText = document.getElementById('hud-error-text');
+      const resetBtn = document.getElementById('btn-reset');
+
+      const telemetryPanel = document.getElementById('telemetry-panel');
+      const telemetryModeBadge = document.getElementById('telemetry-mode-badge');
+      const carSpeedIndicator = document.getElementById('car-speed-indicator');
+      const speedTrails = [
+        document.getElementById('trail-1'),
+        document.getElementById('trail-2'),
+        document.getElementById('trail-3'),
+        document.getElementById('trail-4')
+      ];
+
+      // SVG mjerači i telemetrijska očitanja
+      const gaugeTicksGroup = document.getElementById('gauge-ticks-group');
+      const gaugeConsumptionArc = document.getElementById('gauge-consumption-arc');
+      const gaugeCenterValue = document.getElementById('gauge-center-value');
+      const gaugeFuelVolumeArc = document.getElementById('gauge-fuel-volume-arc');
+
+      const readoutFuelTotal = document.getElementById('readout-fuel-total');
+      const readoutFuelPerKm = document.getElementById('readout-fuel-per-km');
+      const readoutDistanceTag = document.getElementById('readout-distance-tag');
+      const readoutCostTotal = document.getElementById('readout-cost-total');
+      const readoutCostPerKm = document.getElementById('readout-cost-per-km');
+      const readoutPaxLabel = document.getElementById('readout-pax-label');
+      const readoutCostPerPax = document.getElementById('readout-cost-per-pax');
+
+      // Povijest i obavijesti
+      const historyEmptyState = document.getElementById('history-empty-state');
+      const historyGrid = document.getElementById('history-grid');
+      const clearHistoryBtn = document.getElementById('btn-clear-history');
+
+      const hudToast = document.getElementById('hud-toast');
+      const hudToastText = document.getElementById('hud-toast-text');
+      let toastTimeout = null;
+
+      // PWA / APK Modal
+      const pwaModal = document.getElementById('pwa-modal');
+      const openModalBtn = document.getElementById('btn-open-modal');
+      const closeModalBtn = document.getElementById('btn-close-modal');
+      const confirmModalBtn = document.getElementById('btn-confirm-modal');
+
+      /**
+       * Iscrtava 31 preciznu crticu oko 270° kružnog HUD mjerača (od 135° do 405°).
+       */
+      function buildGaugeTicks() {
+        if (!gaugeTicksGroup) return;
+        const cx = 110;
+        const cy = 110;
+        const totalTicks = 30;
+        const startAngle = 135;
+        const sweepAngle = 270;
+
+        for (let i = 0; i <= totalTicks; i++) {
+          const angleDeg = startAngle + (sweepAngle * i) / totalTicks;
+          const angleRad = (angleDeg * Math.PI) / 180;
+          const isMajor = i % 5 === 0;
+
+          const rOuter = 94;
+          const rInner = isMajor ? 87 : 90;
+
+          const x1 = cx + rInner * Math.cos(angleRad);
+          const y1 = cy + rInner * Math.sin(angleRad);
+          const x2 = cx + rOuter * Math.cos(angleRad);
+          const y2 = cy + rOuter * Math.sin(angleRad);
+
+          const tick = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          tick.setAttribute('x1', x1.toFixed(2));
+          tick.setAttribute('y1', y1.toFixed(2));
+          tick.setAttribute('x2', x2.toFixed(2));
+          tick.setAttribute('y2', y2.toFixed(2));
+          tick.setAttribute('stroke', isMajor ? '#00F0FF' : 'rgba(56, 189, 248, 0.35)');
+          tick.setAttribute('stroke-width', isMajor ? '1.8' : '1');
+          tick.setAttribute('stroke-linecap', 'round');
+          gaugeTicksGroup.appendChild(tick);
+        }
+      }
+
+      /**
+       * Prikazuje HUD toast poruku na vrhu ekrana (bez alert() prozora).
+       */
+      function showHudToast(message) {
+        hudToastText.textContent = message;
+        hudToast.classList.remove('opacity-0', '-translate-y-3');
+        hudToast.classList.add('opacity-100', 'translate-y-0');
+
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          hudToast.classList.remove('opacity-100', 'translate-y-0');
+          hudToast.classList.add('opacity-0', '-translate-y-3');
+        }, 2300);
+      }
+
+      /**
+       * Pretvara korisnički unos (s decimalnim zarezom ili točkom) u pozitivan broj.
+       */
+      function parsePositiveDecimal(raw) {
+        const cleaned = String(raw || '').trim();
+        if (!cleaned) return { valid: false, reason: 'empty' };
+
+        const normalized = cleaned.replace(/\s+/g, '').replace(',', '.');
+        if (!/^[+]?(\d+(\.\d*)?|\.\d+)$/.test(normalized)) {
+          return { valid: false, reason: 'format' };
+        }
+
+        const value = Number(normalized);
+        if (!Number.isFinite(value) || value <= 0) {
+          return { valid: false, reason: 'range' };
+        }
+
+        return { valid: true, value };
+      }
+
+      /**
+       * Formatira broj s zadanim brojem decimala koristeći hrvatski decimalni zarez.
+       */
+      function formatHrNumber(num, decimals = 2) {
+        const safe = Math.abs(num) < 1e-9 ? 0 : num;
+        return safe.toFixed(decimals).replace('.', ',');
+      }
+
+      /**
+       * Formatira kilometre (cijeli broj ili 1 decimala).
+       */
+      function formatKmValue(km) {
+        return Number.isInteger(km) ? String(km) : km.toFixed(1).replace('.', ',');
+      }
+
+      /**
+       * Ažurira vizualni položaj lukova na HUD mjeraču potrošnje i E–F spremniku.
+       */
+      function updateSvgGauges(consumptionVal, fuelVolumeVal) {
+        // 1. Kružni mjerač potrošnje (0 – 15 L/100km)
+        if (consumptionVal && consumptionVal > 0) {
+          const ratio = Math.min(1, Math.max(0.03, consumptionVal / MAX_GAUGE_CONSUMPTION));
+          const dashOffset = CONSUMPTION_ARC_LENGTH * (1 - ratio);
+          gaugeConsumptionArc.style.strokeDashoffset = dashOffset.toFixed(2);
+          gaugeCenterValue.textContent = formatHrNumber(consumptionVal, 1);
+        } else {
+          gaugeConsumptionArc.style.strokeDashoffset = CONSUMPTION_ARC_LENGTH.toFixed(2);
+          gaugeCenterValue.textContent = '--';
+        }
+
+        // 2. Zakrivljeni indikator volumena goriva (F–E skala do 60 L)
+        if (fuelVolumeVal && fuelVolumeVal > 0) {
+          const fuelRatio = Math.min(1, Math.max(0.06, fuelVolumeVal / MAX_TANK_VOLUME));
+          const fuelOffset = FUEL_TANK_ARC_LENGTH * (1 - fuelRatio);
+          gaugeFuelVolumeArc.style.strokeDashoffset = fuelOffset.toFixed(2);
+        } else {
+          gaugeFuelVolumeArc.style.strokeDashoffset = FUEL_TANK_ARC_LENGTH.toFixed(2);
+        }
+      }
+
+      /**
+       * Ubrzava ili usporava animaciju svjetlosnih tragova iza wireframe vozila.
+       */
+      function setCarLightTrailsActive(isActive) {
+        carSpeedIndicator.textContent = isActive ? 'ACTIVE TELEMETRY' : 'IDLE';
+        speedTrails.forEach((line) => {
+          if (!line) return;
+          if (isActive) {
+            line.classList.remove('speed-trail-line');
+            line.classList.add('speed-trail-line-fast');
+          } else {
+            line.classList.remove('speed-trail-line-fast');
+            line.classList.add('speed-trail-line');
+          }
+        });
+      }
+
+      /**
+       * Vraća telemetrijske okvire u standby stanje (—).
+       */
+      function resetTelemetryToStandby(partialConsumption = null) {
+        if (state.animFrame) cancelAnimationFrame(state.animFrame);
+        state.hasValidResult = false;
+        state.curFuelTotal = 0;
+        state.curCostTotal = 0;
+        state.curFuelPerKm = 0;
+        state.curCostPerKm = 0;
+        state.curCostPerPax = 0;
+
+        readoutFuelTotal.textContent = '— L';
+        readoutFuelPerKm.textContent = '[ — L/km ]';
+        readoutDistanceTag.textContent = 'RUTA: — km';
+        readoutCostTotal.textContent = '— EUR';
+        readoutCostPerKm.textContent = '— EUR/km';
+        readoutPaxLabel.textContent = `PO PUTNIKU (${state.passengers})`;
+        readoutCostPerPax.textContent = '— EUR/osoba';
+
+        telemetryModeBadge.textContent = 'STANDBY // ČEKANJE UNOSA';
+        updateSvgGauges(partialConsumption, 0);
+        setCarLightTrailsActive(false);
+      }
+
+      /**
+       * Glatko animira digitalne brojke telemetrije na nove ciljne vrijednosti.
+       */
+      function animateTelemetryReadouts(target) {
+        if (state.animFrame) cancelAnimationFrame(state.animFrame);
+
+        const startFuel = state.hasValidResult ? state.curFuelTotal : 0;
+        const startCost = state.hasValidResult ? state.curCostTotal : 0;
+        const startFuelKm = state.hasValidResult ? state.curFuelPerKm : 0;
+        const startCostKm = state.hasValidResult ? state.curCostPerKm : 0;
+        const startCostPax = state.hasValidResult ? state.curCostPerPax : 0;
+
+        const duration = 240;
+        const startTime = performance.now();
+
+        function tick(now) {
+          const t = Math.min((now - startTime) / duration, 1);
+          const ease = 1 - Math.pow(1 - t, 3);
+
+          const fTotal = startFuel + (target.fuelUsed - startFuel) * ease;
+          const cTotal = startCost + (target.totalCost - startCost) * ease;
+          const fPerKm = startFuelKm + (target.fuelPerKm - startFuelKm) * ease;
+          const cPerKm = startCostKm + (target.costPerKm - startCostKm) * ease;
+          const cPerPax = startCostPax + (target.costPerPax - startCostPax) * ease;
+
+          readoutFuelTotal.textContent = `${formatHrNumber(fTotal, 2)} L`;
+          readoutFuelPerKm.textContent = `[ ${formatHrNumber(fPerKm, 3)} L/km ]`;
+          readoutCostTotal.textContent = `${formatHrNumber(cTotal, 2)} EUR`;
+          readoutCostPerKm.textContent = `${formatHrNumber(cPerKm, 2)} EUR/km`;
+          readoutCostPerPax.textContent = `${formatHrNumber(cPerPax, 2)} EUR/osoba`;
+
+          if (t < 1) {
+            state.animFrame = requestAnimationFrame(tick);
+          } else {
+            state.curFuelTotal = target.fuelUsed;
+            state.curCostTotal = target.totalCost;
+            state.curFuelPerKm = target.fuelPerKm;
+            state.curCostPerKm = target.costPerKm;
+            state.curCostPerPax = target.costPerPax;
+            state.hasValidResult = true;
+          }
+        }
+
+        state.animFrame = requestAnimationFrame(tick);
+      }
+
+      /**
+       * Izračunava sve parametre iz trenutnog unosa.
+       */
+      function calculateTripMetrics() {
+        const kmRes = parsePositiveDecimal(kmInput.value);
+        const consRes = parsePositiveDecimal(consInput.value);
+        const priceRes = parsePositiveDecimal(priceInput.value);
+
+        if (!kmRes.valid || !consRes.valid || !priceRes.valid) {
+          return {
+            ok: false,
+            kmRes,
+            consRes,
+            priceRes
+          };
+        }
+
+        const baseKm = kmRes.value;
+        const effectiveKm = state.isRoundTrip ? baseKm * 2 : baseKm;
+        const consumption = consRes.value;
+        const price = priceRes.value;
+
+        const fuelUsed = (effectiveKm * consumption) / 100;
+        const totalCost = fuelUsed * price;
+        const fuelPerKm = consumption / 100;
+        const costPerKm = totalCost / effectiveKm;
+        const costPerPax = totalCost / state.passengers;
+
+        return {
+          ok: true,
+          baseKm,
+          effectiveKm,
+          consumption,
+          price,
+          fuelUsed,
+          totalCost,
+          fuelPerKm,
+          costPerKm,
+          costPerPax
+        };
+      }
+
+      /**
+       * Pokreće izračun uživo prilikom svake promjene u poljima ili prekidačima.
+       */
+      function updateLiveTelemetry() {
+        readoutPaxLabel.textContent = `PO PUTNIKU (${state.passengers})`;
+
+        const calc = calculateTripMetrics();
+        if (!calc.ok) {
+          const partialCons = calc.consRes.valid ? calc.consRes.value : null;
+          resetTelemetryToStandby(partialCons);
+          return;
+        }
+
+        readoutDistanceTag.textContent = state.isRoundTrip
+          ? `RUTA: ${formatKmValue(calc.effectiveKm)} km (×2)`
+          : `RUTA: ${formatKmValue(calc.effectiveKm)} km`;
+
+        telemetryModeBadge.textContent = state.isRoundTrip
+          ? 'LIVE // POVRATNA TELEMETRIJA'
+          : 'LIVE // AKTIVNI IZRAČUN';
+
+        updateSvgGauges(calc.consumption, calc.fuelUsed);
+        setCarLightTrailsActive(true);
+        animateTelemetryReadouts(calc);
+      }
+
+      /**
+       * Sinkronizira aktivni stil preset gumba s trenutnim vrijednostima u poljima.
+       */
+      function syncPresetHighlights() {
+        const kmNorm = kmInput.value.trim().replace(',', '.');
+        kmPresetBtns.forEach((btn) => {
+          const active = kmNorm === btn.getAttribute('data-km');
+          btn.classList.toggle('border-[#00F0FF]', active);
+          btn.classList.toggle('text-[#00F0FF]', active);
+          btn.classList.toggle('bg-[#00F0FF]/15', active);
+        });
+
+        const consNorm = consInput.value.trim().replace('.', ',');
+        consPresetBtns.forEach((btn) => {
+          const active = consNorm === btn.getAttribute('data-cons');
+          btn.classList.toggle('border-[#00F0FF]', active);
+          btn.classList.toggle('text-[#00F0FF]', active);
+          btn.classList.toggle('bg-[#00F0FF]/15', active);
+        });
+
+        const priceNorm = priceInput.value.trim().replace('.', ',');
+        fuelPresetBtns.forEach((btn) => {
+          const active = priceNorm === btn.getAttribute('data-price');
+          btn.classList.toggle('border-[#00F0FF]', active);
+          btn.classList.toggle('text-[#00F0FF]', active);
+          btn.classList.toggle('bg-[#00F0FF]/15', active);
+        });
+      }
+
+      /**
+       * Postavlja stanje prekidača POVRATNO PUTOVANJE (×2).
+       */
+      function setRoundTrip(enabled) {
+        state.isRoundTrip = Boolean(enabled);
+        toggleRoundtripBtn.setAttribute('aria-checked', String(state.isRoundTrip));
+
+        if (state.isRoundTrip) {
+          toggleRoundtripBtn.classList.add('bg-[#00F0FF]/25', 'border-[#00F0FF]');
+          toggleRoundtripKnob.classList.remove('translate-x-0', 'bg-[#64748B]');
+          toggleRoundtripKnob.classList.add('translate-x-5', 'bg-[#00F0FF]', 'shadow-[0_0_10px_#00F0FF]');
+          roundtripTag.textContent = '×2 AKTIVNO';
+          roundtripTag.classList.remove('bg-[#1E293B]', 'text-[#64748B]');
+          roundtripTag.classList.add('bg-[#00F0FF]/20', 'text-[#00F0FF]');
+        } else {
+          toggleRoundtripBtn.classList.remove('bg-[#00F0FF]/25', 'border-[#00F0FF]');
+          toggleRoundtripKnob.classList.remove('translate-x-5', 'bg-[#00F0FF]', 'shadow-[0_0_10px_#00F0FF]');
+          toggleRoundtripKnob.classList.add('translate-x-0', 'bg-[#64748B]');
+          roundtripTag.textContent = 'OFF';
+          roundtripTag.classList.remove('bg-[#00F0FF]/20', 'text-[#00F0FF]');
+          roundtripTag.classList.add('bg-[#1E293B]', 'text-[#64748B]');
+        }
+
+        updateLiveTelemetry();
+      }
+
+      /**
+       * Postavlja broj putnika (1–5).
+       */
+      function setPassengers(count) {
+        const num = Math.min(5, Math.max(1, Number(count) || 1));
+        state.passengers = num;
+        passengerCountLabel.textContent = num === 1 ? '1 OSOBA' : `${num} PUTNIKA`;
+
+        paxBtns.forEach((btn) => {
+          const btnVal = Number(btn.getAttribute('data-pax'));
+          if (btnVal === num) {
+            btn.classList.add('bg-[#00F0FF]/20', 'border-[#00F0FF]', 'text-[#00F0FF]', 'shadow-[0_0_12px_rgba(0,240,255,0.25)]');
+            btn.classList.remove('border-transparent', 'text-[#94A3B8]');
+          } else {
+            btn.classList.remove('bg-[#00F0FF]/20', 'border-[#00F0FF]', 'text-[#00F0FF]', 'shadow-[0_0_12px_rgba(0,240,255,0.25)]');
+            btn.classList.add('border-transparent', 'text-[#94A3B8]');
+          }
+        });
+
+        updateLiveTelemetry();
+      }
+
+      /**
+       * Prikazuje ili skriva grešku validacije bez korištenja alert().
+       */
+      function showInputError(message, errorShells = []) {
+        errorText.textContent = message;
+        errorBox.classList.remove('hidden');
+
+        [shellKm, shellCons, shellPrice].forEach((s) => s.classList.remove('is-error'));
+        errorShells.forEach((s) => s.classList.add('is-error'));
+      }
+
+      function clearInputError() {
+        errorBox.classList.add('hidden');
+        errorText.textContent = '';
+        [shellKm, shellCons, shellPrice].forEach((s) => s.classList.remove('is-error'));
+      }
+
+      /**
+       * Lokalna povijest (localStorage) — učitavanje, spremanje i prikaz zadnjih 5 vožnji.
+       */
+      function getStoredHistory() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveTripToHistory(trip) {
+        try {
+          const list = getStoredHistory();
+          const next = [trip, ...list].slice(0, MAX_HISTORY);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          renderHistoryPanel();
+        } catch (e) {
+          // Tihi fallback ako preglednik blokira localStorage
+        }
+      }
+
+      function formatShortTime(ts) {
+        const d = new Date(ts);
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}. ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      function renderHistoryPanel() {
+        const items = getStoredHistory();
+        if (!items.length) {
+          historyEmptyState.classList.remove('hidden');
+          historyGrid.classList.add('hidden');
+          historyGrid.classList.remove('grid');
+          clearHistoryBtn.classList.add('hidden');
+          historyGrid.innerHTML = '';
+          return;
+        }
+
+        historyEmptyState.classList.add('hidden');
+        historyGrid.classList.remove('hidden');
+        historyGrid.classList.add('grid');
+        clearHistoryBtn.classList.remove('hidden');
+        historyGrid.innerHTML = '';
+
+        items.forEach((item) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'text-left rounded-xl bg-[#060C16]/90 hover:bg-[#0B1629] border border-[#00F0FF]/20 hover:border-[#00F0FF]/70 p-3 transition-all cursor-pointer group flex flex-col justify-between gap-1.5';
+
+          const topRow = document.createElement('div');
+          topRow.className = 'flex items-center justify-between gap-1';
+
+          const routeBadge = document.createElement('span');
+          routeBadge.className = 'font-mono text-xs font-bold text-white';
+          routeBadge.textContent = `${formatKmValue(item.effectiveKm)} km${item.isRoundTrip ? ' (×2)' : ''}`;
+
+          const timeLabel = document.createElement('span');
+          timeLabel.className = 'font-mono text-[10px] text-[#64748B]';
+          timeLabel.textContent = formatShortTime(item.timestamp);
+
+          topRow.appendChild(routeBadge);
+          topRow.appendChild(timeLabel);
+
+          const midRow = document.createElement('div');
+          midRow.className = 'font-mono text-base font-extrabold text-[#00F0FF] group-hover:text-white transition-colors tabular-nums';
+          midRow.textContent = `${formatHrNumber(item.totalCost, 2)} EUR`;
+
+          const botRow = document.createElement('div');
+          botRow.className = 'flex items-center justify-between font-mono text-[11px] text-[#94A3B8]';
+          botRow.textContent = `${formatHrNumber(item.fuelUsed, 2)} L · ${item.passengers} putn.`;
+
+          card.appendChild(topRow);
+          card.appendChild(midRow);
+          card.appendChild(botRow);
+
+          // Klikom na karticu iz povijesti učitavamo parametre natrag u kokpit
+          card.addEventListener('click', () => {
+            kmInput.value = String(item.baseKm).replace('.', ',');
+            consInput.value = String(item.consumption).replace('.', ',');
+            priceInput.value = String(item.price).replace('.', ',');
+
+            clearInputError();
+            syncPresetHighlights();
+            setRoundTrip(Boolean(item.isRoundTrip));
+            setPassengers(item.passengers || 1);
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            showHudToast('VOŽNJA UČITANA IZ POVIJESTI');
+          });
+
+          historyGrid.appendChild(card);
+        });
+      }
+
+      // ========================================================================
+      // EVENT LISTENERS (OBRAZAC, TIPKOVNICA, PRESETI, MODAL)
+      // ========================================================================
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const calc = calculateTripMetrics();
+
+        if (!calc.ok) {
+          const badShells = [];
+          if (!calc.kmRes.valid) badShells.push(shellKm);
+          if (!calc.consRes.valid) badShells.push(shellCons);
+          if (!calc.priceRes.valid) badShells.push(shellPrice);
+
+          if (!calc.kmRes.valid) {
+            showInputError('GREŠKA UNOSA: Unesite ispravne kilometre (broj veći od 0).', badShells);
+            kmInput.focus();
+            return;
+          }
+          if (!calc.consRes.valid) {
+            showInputError('GREŠKA UNOSA: Unesite ispravnu potrošnju u L/100 km (broj veći od 0).', badShells);
+            consInput.focus();
+            return;
+          }
+          if (!calc.priceRes.valid) {
+            showInputError('GREŠKA UNOSA: Unesite ispravnu cijenu goriva u EUR/L (broj veći od 0).', badShells);
+            priceInput.focus();
+            return;
+          }
+        }
+
+        clearInputError();
+        updateLiveTelemetry();
+
+        // Aktivacija bljeska telemetrije na desnom panelu
+        telemetryPanel.classList.remove('telemetry-flash-active');
+        void telemetryPanel.offsetWidth; // Force reflow za ponovno pokretanje animacije
+        telemetryPanel.classList.add('telemetry-flash-active');
+
+        saveTripToHistory({
+          baseKm: calc.baseKm,
+          effectiveKm: calc.effectiveKm,
+          consumption: calc.consumption,
+          price: calc.price,
+          isRoundTrip: state.isRoundTrip,
+          passengers: state.passengers,
+          fuelUsed: calc.fuelUsed,
+          totalCost: calc.totalCost,
+          timestamp: Date.now()
+        });
+
+        showHudToast('TELEMETRIJA SPREMLJENA // DODANO U POVIJEST');
+      });
+
+      // Live izračun i podrška za Enter tipku u svim input poljima
+      [kmInput, consInput, priceInput].forEach((input) => {
+        input.addEventListener('input', () => {
+          clearInputError();
+          syncPresetHighlights();
+          updateLiveTelemetry();
+        });
+
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            form.requestSubmit();
+          }
+        });
+      });
+
+      // Preset gumbi za kilometre
+      kmPresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          kmInput.value = btn.getAttribute('data-km');
+          clearInputError();
+          syncPresetHighlights();
+          updateLiveTelemetry();
+        });
+      });
+
+      // Preset gumbi za način vožnje (potrošnju)
+      consPresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          consInput.value = btn.getAttribute('data-cons');
+          clearInputError();
+          syncPresetHighlights();
+          updateLiveTelemetry();
+        });
+      });
+
+      // Preset gumbi za vrstu goriva (cijenu)
+      fuelPresetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          priceInput.value = btn.getAttribute('data-price');
+          clearInputError();
+          syncPresetHighlights();
+          updateLiveTelemetry();
+        });
+      });
+
+      // Prekidač povratnog putovanja
+      toggleRoundtripBtn.addEventListener('click', () => {
+        setRoundTrip(!state.isRoundTrip);
+      });
+
+      // Odabir broja putnika
+      paxBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setPassengers(Number(btn.getAttribute('data-pax')));
+        });
+      });
+
+      // Gumb NOVI IZRAČUN
+      resetBtn.addEventListener('click', () => {
+        kmInput.value = '';
+        consInput.value = '';
+        priceInput.value = '';
+        clearInputError();
+        syncPresetHighlights();
+        setRoundTrip(false);
+        setPassengers(1);
+        resetTelemetryToStandby(null);
+        kmInput.focus();
+        showHudToast('KOKPIT RESETIRAN // STANDBY');
+      });
+
+      // Brisanje lokalne povijesti
+      clearHistoryBtn.addEventListener('click', () => {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (e) {
+          // Ignoriraj ako localStorage nije dostupan
+        }
+        renderHistoryPanel();
+        showHudToast('POVIJEST IZRAČUNA OBRISANA');
+      });
+
+      // Modal kontrola (PWA / APK upute)
+      function openPwaModal() {
+        pwaModal.classList.remove('hidden');
+        pwaModal.classList.add('flex');
+      }
+      function closePwaModal() {
+        pwaModal.classList.add('hidden');
+        pwaModal.classList.remove('flex');
+      }
+      openModalBtn.addEventListener('click', openPwaModal);
+      closeModalBtn.addEventListener('click', closePwaModal);
+      confirmModalBtn.addEventListener('click', closePwaModal);
+      pwaModal.addEventListener('click', (e) => {
+        if (e.target === pwaModal) closePwaModal();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !pwaModal.classList.contains('hidden')) {
+          closePwaModal();
+        }
+      });
+
+      /**
+       * Samostalna PWA konfiguracija (Inline SVG ikona + Manifest Blob + Offline Service Worker)
+       * Omogućuje rad bez interneta na GitHub Pages i pakiranje u Android APK.
+       */
+      function initOfflinePWA() {
+        try {
+          const hudSvgIcon = encodeURIComponent(
+            `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">` +
+            `<rect width="512" height="512" rx="108" fill="#050911"/>` +
+            `<rect x="34" y="34" width="444" height="444" rx="84" fill="#09111E" stroke="#00F0FF" stroke-width="10"/>` +
+            `<path d="M174 148h114c17 0 30 13 30 30v186H144V178c0-17 13-30 30-30z" fill="#00F0FF" fill-opacity="0.2" stroke="#00F0FF" stroke-width="14"/>` +
+            `<rect x="174" y="182" width="114" height="60" rx="10" fill="#00F0FF"/>` +
+            `<path d="M318 210h24c13 0 24 11 24 24v86c0 13-11 24-24 24s-24-11-24-24v-40" fill="none" stroke="#38BDF8" stroke-width="18" stroke-linecap="round"/>` +
+            `</svg>`
+          );
+
+          const manifest = {
+            name: 'Izračun troška goriva — HUD Cockpit',
+            short_name: 'HUD Gorivo',
+            description: 'Automobilski digitalni HUD kalkulator troška goriva s offline podrškom.',
+            start_url: './',
+            display: 'standalone',
+            background_color: '#050911',
+            theme_color: '#050911',
+            icons: [
+              {
+                src: `data:image/svg+xml;utf8,${hudSvgIcon}`,
+                sizes: '512x512',
+                type: 'image/svg+xml',
+                purpose: 'any maskable'
+              }
+            ]
+          };
+
+          const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+          const link = document.createElement('link');
+          link.rel = 'manifest';
+          link.href = URL.createObjectURL(manifestBlob);
+          document.head.appendChild(link);
+
+          if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+            const swScript = `
+              const CACHE = 'hud-fuel-cockpit-v1';
+              self.addEventListener('install', (e) => self.skipWaiting());
+              self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+              self.addEventListener('fetch', (e) => {
+                if (e.request.method !== 'GET') return;
+                e.respondWith(
+                  caches.open(CACHE).then(async (cache) => {
+                    const cached = await cache.match(e.request);
+                    const fetched = fetch(e.request).then((res) => {
+                      if (res && res.status === 200) cache.put(e.request, res.clone());
+                      return res;
+                    }).catch(() => cached);
+                    return cached || fetched;
+                  })
+                );
+              });
+            `;
+            const swBlob = new Blob([swScript], { type: 'application/javascript' });
+            navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+          }
+        } catch (err) {
+          // Tihi fallback ako okruženje ne dopušta Blob Service Worker
+        }
+      }
+
+      // Inicijalizacija kokpita pri pokretanju
+      buildGaugeTicks();
+      renderHistoryPanel();
+      initOfflinePWA();
+    })();
+  </script>
+</body>
+</html>
